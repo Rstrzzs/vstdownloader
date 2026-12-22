@@ -8,12 +8,15 @@ add_library(BitHopAnalysis STATIC Source/BeatAnalysis.cpp)
 set_target_properties(BitHopAnalysis PROPERTIES POSITION_INDEPENDENT_CODE ON)
 target_include_directories(BitHopAnalysis PUBLIC Source)
 if(BITHOP_BUILD_PLUGIN)
-  set(BITHOP_JUCE_DIR "" CACHE PATH "Optional local checkout of JUCE 8.0.10")
+  set(BITHOP_JUCE_DIR "" CACHE PATH "Optional local checkout of JUCE 8.0.12")
   if(BITHOP_JUCE_DIR)
     add_subdirectory("${BITHOP_JUCE_DIR}" juce)
   else()
     include(FetchContent)
-    FetchContent_Declare(JUCE GIT_REPOSITORY https://github.com/juce-framework/JUCE.git GIT_TAG 8.0.10 GIT_SHALLOW TRUE)
+    # JUCE 8.0.12 (immutable upstream commit); ships the MIT-licensed VST3 SDK.
+    FetchContent_Declare(JUCE
+      URL https://codeload.github.com/juce-framework/JUCE/zip/29396c22c93392d6738e021b83196283d6e4d850
+      URL_HASH SHA256=8714e396c7fa30b692e47529d5e0d8b242e22c937e564410c361e4d443ea1621)
     FetchContent_MakeAvailable(JUCE)
   endif()
   juce_add_plugin(BitHop

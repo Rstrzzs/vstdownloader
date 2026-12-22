@@ -33,7 +33,7 @@
 
 ### Сборка и установка
 
-Нужны **Visual Studio 2022 с Desktop development with C++**, Windows SDK, Git, CMake ≥3.22, Python 3 для тестов. Исходники ориентированы на C++20 и JUCE **8.0.10**. Из *Developer PowerShell for VS 2022*:
+Нужны **Visual Studio 2022 с Desktop development with C++**, Windows SDK, Git, CMake ≥3.22, Python 3 для тестов. Исходники ориентированы на C++20 и JUCE **8.0.12**. Из *Developer PowerShell for VS 2022*:
 
 ~~~powershell
 git clone https://github.com/Rstrzzs/vstdownloader.git
@@ -43,7 +43,7 @@ cmake --build build --config Release --parallel 2
 ctest --test-dir build -C Release --output-on-failure --no-tests=error
 ~~~
 
-Первая конфигурация загружает только JUCE. Для offline-сборки положи проверенный checkout JUCE 8.0.10 рядом и добавь к команде конфигурации `-DBITHOP_JUCE_DIR=C:/dev/JUCE`. В `build/BitHop_artefacts/Release/VST3/` появится **вся папка `BIT HOP.vst3`**. Скопируй её целиком в `C:\Program Files\Common Files\VST3\` (обычно нужны права администратора); в FL Studio выбери **Options → Manage plugins → Find installed plugins**, затем загрузи BIT HOP в эффект-слот. Подписанного инсталлятора нет. Windows workflow формирует неподписанный ZIP-артефакт **BIT-HOP-Windows-x64**, только если сборка, тесты и загрузка DLL/factory прошли. Скачивай artifact лишь из успешного запуска.
+Первая конфигурация загружает только JUCE. Для offline-сборки положи проверенный checkout JUCE 8.0.12 рядом и добавь к команде конфигурации `-DBITHOP_JUCE_DIR=C:/dev/JUCE`. В `build/BitHop_artefacts/Release/VST3/` появится **вся папка `BIT HOP.vst3`**. Скопируй её целиком в `C:\Program Files\Common Files\VST3\` (обычно нужны права администратора); в FL Studio выбери **Options → Manage plugins → Find installed plugins**, затем загрузи BIT HOP в эффект-слот. Подписанного инсталлятора нет. Windows workflow формирует неподписанный ZIP-артефакт **BIT-HOP-Windows-x64**, только если сборка, тесты и загрузка DLL/factory прошли. Скачивай artifact лишь из успешного запуска.
 
 Без JUCE можно проверять DSP и Python-мост: `cmake -S . -B build-core -DBITHOP_BUILD_PLUGIN=OFF`, `cmake --build build-core`, `ctest --test-dir build-core --output-on-failure -C Debug`. Этот набор **не тестирует настоящий FL Studio**. Отчёт и отдельный сценарий проверки в реальном хосте: [QA.md](QA.md).
 
@@ -52,4 +52,6 @@ ctest --test-dir build -C Release --output-on-failure --no-tests=error
 - `Source/` — VST, офлайн-анализ, MIDI-клиент, нативный JUCE-редактор с собственными регуляторами, полутоновым растром и масштабируемой осциллограммой. Во время audio callback нет сети, дисковых операций, выделения PCM или тяжёлого анализа. Работа идёт в фоновом worker; в callback только passthrough/ограниченный мониторинг.
 - `fl_bridge/` — скрипт контроллера для Python-окружения FL Studio. `tests/` — синтетические данные, мок MIDI API, сценарии процессора и проверка фабрики VST3. Пользовательские биты в репозиторий не загружаются.
 - MP3 декодируется в процессе плагина через [dr_mp3, commit dfbebc3](https://github.com/mackron/dr_libs/tree/dfbebc36e7a17a0f9511798c1bd77d96f0e74413). Единственный заголовочный файл включён без изменений с оригинальной [лицензией (public domain / MIT-0)](Source/third_party/dr_mp3/LICENSE.txt). Для файлов без Xing считаются реальные MPEG-фреймы, для файлов с данными gapless учитываются задержка кодека и служебный padding. FFmpeg на компьютере пользователя не нужен.
-- JUCE и его встроенные кодеки не копируются в это дерево: [лицензия JUCE 8.0.10](https://github.com/juce-framework/JUCE/blob/8.0.10/LICENSE.md), [лицензирование JUCE](https://juce.com/legal/juce-8-licence/). Перед распространением продукта выбери совместимый вариант JUCE (AGPLv3 либо подходящую коммерческую лицензию) и соблюдай условия компонентов, включая [VST3 SDK Steinberg](https://github.com/steinbergmedia/vst3sdk). Этот репозиторий не предоставляет коммерческую лицензию JUCE, права на стороннюю музыку, DAW, драйвер или товарные знаки. FL Studio и виртуальный MIDI-драйвер устанавливаются отдельно под своими условиями.
+- JUCE и его встроенные кодеки не копируются в это дерево: [лицензия JUCE 8.0.12](https://github.com/juce-framework/JUCE/blob/8.0.12/LICENSE.md), [лицензирование JUCE](https://juce.com/legal/juce-8-licence/). Перед распространением продукта выбери совместимый вариант JUCE (AGPLv3 либо подходящую коммерческую лицензию) и соблюдай условия компонентов, включая [VST3 SDK Steinberg](https://github.com/steinbergmedia/vst3sdk). Этот репозиторий не предоставляет коммерческую лицензию JUCE, права на стороннюю музыку, DAW, драйвер или товарные знаки. FL Studio и виртуальный MIDI-драйвер устанавливаются отдельно под своими условиями.
+
+Release v0.1.0: the Windows bundle uses JUCE 8.0.12 and its MIT-licensed Steinberg VST3 SDK. Dependency notices are included in the release ZIP under **ThirdPartyNotices/**; they do not grant any additional licence to the BIT HOP source code.
