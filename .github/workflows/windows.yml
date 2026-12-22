@@ -68,24 +68,24 @@ jobs:
           if-no-files-found: error
           retention-days: 30
 
-  release-v010:
+  release-v011:
     name: Publish verified Windows prerelease
     needs: windows-x64
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && github.repository == 'Rstrzzs/vstdownloader' && github.event.head_commit.message == 'Build v0.1.0 with MIT VST3 SDK and publish verified Windows prerelease'
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && github.repository == 'Rstrzzs/vstdownloader' && github.event.head_commit.message == 'Publish BIT HOP v0.1.1 with configurable beat storage'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
       actions: read
       contents: write
     concurrency:
-      group: bit-hop-release-v010
+      group: bit-hop-release-v011
       cancel-in-progress: false
     env:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
       SOURCE_SHA: ${{ github.sha }}
       BUILD_RUN: ${{ github.run_id }}
-      TAG: v0.1.0
+      TAG: v0.1.1
     steps:
       - name: Require this commit's tested Windows bundle
         shell: bash
@@ -118,7 +118,7 @@ jobs:
           cd ..
           unzip -tq "BIT-HOP-$TAG-Windows-x64.zip"
           sha256sum "BIT-HOP-$TAG-Windows-x64.zip" > SHA256SUMS
-      - name: Publish v0.1.0 once and verify both assets
+      - name: Publish v0.1.1 once and verify both assets
         shell: bash
         run: |
           set -euo pipefail
@@ -129,9 +129,10 @@ jobs:
           refs=$(gh api "repos/$GH_REPO/git/matching-refs/tags/$TAG")
           jq -e --arg ref "refs/tags/$TAG" 'all(.[]; .ref != $ref)' <<<"$refs" >/dev/null
           cat > RELEASE_NOTES.md <<'NOTES'
-          Windows x64, unsigned VST3. Download **BIT-HOP-v0.1.0-Windows-x64.zip**, not the GitHub-generated source ZIP.
+          Windows x64, unsigned VST3. Download **BIT-HOP-v0.1.1-Windows-x64.zip**, not the GitHub-generated source ZIP.
           Extract the complete **BIT HOP.vst3** folder into `C:\Program Files\Common Files\VST3`, rescan plug-ins in FL Studio and load it as a Mixer effect.
           See **README.md** for import, MIDI tempo bridge and installation instructions. Third-party notices and a SHA-256 checksum are included.
+          Choose a persistent download folder in the plug-in settings. YouTube metadata may offer an explicit creator-published audio link (optional YouTube Data API key); otherwise import your authorized local file or paste a direct audio URL. BIT HOP does not extract YouTube playback streams.
           The Windows factory smoke test and automated fixtures passed. A complete session in the FL Studio host has not been independently verified.
           NOTES
           gh release create "$TAG" "BIT-HOP-$TAG-Windows-x64.zip" SHA256SUMS \

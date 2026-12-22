@@ -10,6 +10,7 @@ if(BITHOP_BUILD_PLUGIN)
   # Link the implementation already used by the VST3 (do not build a parallel audio engine).
   add_executable(BitHopPluginChecks plugin_checks.cpp)
   target_link_libraries(BitHopPluginChecks PRIVATE BitHop)
+  target_compile_definitions(BitHopPluginChecks PRIVATE BITHOP_QA_FIXTURES_DIR="${CMAKE_CURRENT_SOURCE_DIR}/fixtures")
   target_include_directories(BitHopPluginChecks PRIVATE
     "${PROJECT_SOURCE_DIR}/Source"
     "$<TARGET_PROPERTY:BitHop,INCLUDE_DIRECTORIES>")

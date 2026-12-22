@@ -147,12 +147,24 @@ public: explicit DragHandle(Editor& a):e(a){setMouseCursor(MouseCursor::Dragging
 Editor::Editor(Processor& proc):AudioProcessorEditor(proc),p(proc),skin(std::make_unique<Skin>()),wave(std::make_unique<Landscape>(p)),drag(std::make_unique<DragHandle>(*this)){
     setLookAndFeel(skin.get());setResizable(true,true);setResizeLimits(896,518,1640,1000);
 
-    for(Component* c:std::initializer_list<Component*>{wave.get(),drag.get(),&url,&loadURL,&file,&cancel,&play,&metro,&tap,&half,&twice,&copyB,&copyK,&sync,&folder,&cfg,&connect,&undo,&motion,&autoTempo,&keys,&outPort,&inPort,&tempoDial,&keyDial,&bpm,&status,&bridgeStatus,&help})addAndMakeVisible(c);
+    for(Component* c:std::initializer_list<Component*>{wave.get(),drag.get(),&url,&settings,&downloadPath,&chooseDownload,&openDownload,&authorFiles,&originalFile,&loadURL,&file,&cancel,&play,&metro,&tap,&half,&twice,&copyB,&copyK,&sync,&folder,&cfg,&connect,&undo,&motion,&autoTempo,&keys,&outPort,&inPort,&tempoDial,&keyDial,&bpm,&status,&bridgeStatus,&help})addAndMakeVisible(c);
     for(auto* s:{&tempoDial,&keyDial}){s->setSliderStyle(Slider::RotaryHorizontalVerticalDrag);s->setTextBoxStyle(Slider::NoTextBox,false,0,0);s->setScrollWheelEnabled(false);}
     tempoDial.setRange(20,400,.1);tempoDial.setSkewFactorFromMidPoint(120);tempoDial.setTitle(String::fromUTF8("Темп, удары в минуту"));tempoDial.setColour(Slider::rotarySliderFillColourId,mint);
     tempoDial.onValueChange=[this]{p.correctBPM(tempoDial.getValue());};
     keyDial.setRange(-1,23,1);keyDial.setTitle(String::fromUTF8("Выбрать тональность"));keyDial.setColour(Slider::rotarySliderFillColourId,ice);
     keyDial.onValueChange=[this]{p.correctKey(roundToInt(keyDial.getValue()));};
+    originalFile.onClick=[this]{const auto m=p.snapshot().media;if(!m)return;
+        if(m->sourceFile.existsAsFile())m->sourceFile.revealToUser();else say(String::fromUTF8("Скачанный оригинал больше не найден в папке."));};
+    authorFiles.setTitle(String::fromUTF8("Выбрать файл по прямой ссылке из описания видео"));
+    authorFiles.onClick=[this]{pickAuthorSource();};
+    settings.setTitle(String::fromUTF8("Настройки загрузок"));settings.setTooltip(String::fromUTF8("Выбрать папку для новых аудиофайлов"));
+    downloadPath.setReadOnly(true);downloadPath.setMultiLine(false);downloadPath.setFont(font(14));downloadPath.setIndents(8,4);
+    downloadPath.setTitle(String::fromUTF8("Папка загрузок"));downloadPath.setSelectAllWhenFocused(true);
+    settings.onClick=[this]{settingsOpen=!settingsOpen;if(settingsOpen)updateFolderPath();settings.setButtonText(settingsOpen?String::fromUTF8("Готово"):String::fromUTF8("Настройки"));resized();repaint();};
+    chooseDownload.onClick=[this]{chooseDownloadFolder();};
+    openDownload.onClick=[this]{auto dir=p.downloadFolder();auto result=dir.createDirectory();if(result.failed()||!dir.isDirectory()){say(String::fromUTF8("Папка недоступна: ")+dir.getFullPathName());return;}
+        if(!dir.startAsProcess())say(String::fromUTF8("Не удалось открыть: ")+dir.getFullPathName());};
+    url.onTextChange=[this]{const auto u=url.getText().trim();loadURL.setButtonText(directURL(u)?String::fromUTF8("Скачать аудио"):youtubeID(u).isNotEmpty()?String::fromUTF8("Найти аудио"):String::fromUTF8("Открыть ссылку"));};
     url.setFont(font(14));url.setIndents(8,5);
     url.setTextToShowWhenEmpty(String::fromUTF8("YouTube или прямая ссылка автора на аудио"),quiet);
     url.onReturnKey=[this]{submitURL();};loadURL.onClick=[this]{submitURL();}; file.onClick=[this]{browse();};cancel.onClick=[this]{p.cancel();};
@@ -189,8 +201,37 @@ void Editor::ask(String title,String message,std::function<void()> yes){
     AlertWindow::showOkCancelBox(MessageBoxIconType::QuestionIcon,title,message,String::fromUTF8("Подтвердить"),String::fromUTF8("Отмена"),this,
         ModalCallbackFunction::create([self,yes=std::move(yes)](int answer){if(self&&answer==1)yes();}));
 }
+void Editor::pickAuthorSource(bool syncAfter){
+    const auto view=p.snapshot();const auto links=view.ref.audioLinks;const auto video=view.ref.videoId;
+    if(view.busy||video.isEmpty()||links.isEmpty()||youtubeID(url.getText().trim())!=video)return;
+    PopupMenu menu;menu.addSectionHeader(String::fromUTF8("Аудиофайлы из описания видео"));
+    int id=0;for(const auto& u:links){const auto name=URL::removeEscapeChars(u.upToFirstOccurrenceOf("?",false,false).fromLastOccurrenceOf("/",false,false));
+        menu.addItem(++id,URL(u).getDomain()+"  /  "+name);}
+    const auto anchor=&authorFiles;Component::SafePointer<Editor> self(this);
+    menu.showMenuAsync(PopupMenu::Options().withTargetComponent(anchor).withDeletionCheck(*this).withMinimumWidth(270),[self,links,video,syncAfter](int selected){
+        if(!self||!isPositiveAndBelow(selected-1,links.size()))return;
+        const auto clicked=links[selected-1];const auto current=self->p.snapshot();
+        if(current.busy||current.ref.videoId!=video||youtubeID(self->url.getText().trim())!=video||!current.ref.audioLinks.contains(clicked))return;
+        self->ask(String::fromUTF8("Скачать файл по этой ссылке?"),
+            clicked+String::fromUTF8("\n\nСсылка опубликована в описании видео. Подтверди, что правообладатель разрешает скачать этот файл."),
+            [self,video,clicked,syncAfter]{if(!self)return;const auto live=self->p.snapshot();
+                if(live.busy||live.ref.videoId!=video||youtubeID(self->url.getText().trim())!=video||!live.ref.audioLinks.contains(clicked))return;
+                self->url.setText(clicked);self->p.openURL(clicked);self->pendingSync=syncAfter?self->p.snapshot().request:-1;});});
+}
+void Editor::updateFolderPath(){
+    const auto path=p.downloadFolder().getFullPathName();downloadPath.setText(path,false);downloadPath.setTooltip(path);downloadPath.setCaretPosition(0);
+}
+void Editor::chooseDownloadFolder(){
+    folderChooser=std::make_unique<FileChooser>(String::fromUTF8("Папка для новых аудиофайлов"),p.downloadFolder());
+    Component::SafePointer<Editor> self(this);
+    folderChooser->launchAsync(FileBrowserComponent::openMode|FileBrowserComponent::canSelectDirectories,[self](const FileChooser& ch){
+        if(!self)return;const auto dir=ch.getResult();if(dir==File{})return;
+        const auto result=self->p.setDownloadFolder(dir);
+        if(result.failed()){self->say(String::fromUTF8("Папка не сохранена: ")+result.getErrorMessage());return;}
+        self->updateFolderPath();self->say(String::fromUTF8("Папка для новых файлов сохранена."));});
+}
 void Editor::submitURL(bool syncAfter){auto u=url.getText().trim();if(u.isEmpty()){say(String::fromUTF8("Вставь ссылку или выбери файл."));return;}
-    if(directURL(u))ask(String::fromUTF8("Скачать аудио автора?"),String::fromUTF8("Подтверди, что правообладатель разрешает скачать этот файл."),[this,u,syncAfter]{p.openURL(u);pendingSync=syncAfter?p.snapshot().request:-1;});else {p.openURL(u);pendingSync=-1;}}
+    if(directURL(u))ask(String::fromUTF8("Скачать аудио автора?"),u+String::fromUTF8("\n\nПодтверди, что правообладатель разрешает скачать этот файл."),[this,u,syncAfter]{p.openURL(u);pendingSync=syncAfter?p.snapshot().request:-1;});else {p.openURL(u);pendingSync=-1;}}
 void Editor::browse(bool syncAfter){
     bool missing=p.snapshot().missing;chooser=std::make_unique<FileChooser>(String::fromUTF8("Открыть аудиофайл"),File{},"*.wav;*.mp3;*.flac;*.aif;*.aiff;*.m4a;*.mp4");
     Component::SafePointer<Editor> self(this);chooser->launchAsync(FileBrowserComponent::openMode|FileBrowserComponent::canSelectFiles,[self,missing,syncAfter](const FileChooser& ch){auto f=ch.getResult();if(self&&f.existsAsFile()){self->p.openFile(f,missing);self->pendingSync=syncAfter?self->p.snapshot().request:-1;}});
@@ -198,7 +239,7 @@ void Editor::browse(bool syncAfter){
 bool Editor::isInterestedInFileDrag(const StringArray& f){return f.size()==1&&File(f[0]).hasFileExtension("wav;mp3;flac;aif;aiff;m4a;mp4");}
 void Editor::filesDropped(const StringArray& f,int,int){if(isInterestedInFileDrag(f))p.openFile(File(f[0]),p.snapshot().missing);}
 void Editor::makeSync(){
-    auto s=p.snapshot();if(!s.media){if(url.getText().trim().isNotEmpty())submitURL(true);else browse(true);return;}
+    auto s=p.snapshot();if(!s.media){if(!s.busy&&!s.ref.audioLinks.isEmpty()&&youtubeID(url.getText().trim())==s.ref.videoId)pickAuthorSource(true);else if(url.getText().trim().isNotEmpty())submitURL(true);else browse(true);return;}
     p.stopPreview();
     if(!bridge.ready()||s.bpm<=0){say(String::fromUTF8("WAV готов. Перетащи в Playlist; темп можно скопировать."));return;}
     if(p.transportRunning){say(String::fromUTF8("Сначала останови FL Studio."));return;}
@@ -210,6 +251,11 @@ void Editor::setupPorts(){outs=MidiOutput::getAvailableDevices();ins=MidiInput::
     outPort.setTextWhenNothingSelected(String::fromUTF8("Выход: запрос → FL"));inPort.setTextWhenNothingSelected(String::fromUTF8("Вход: ответ ← FL"));}
 void Editor::timerCallback(){
     bridge.poll();auto s=p.snapshot();if(!bridge.connected){armed=false;autoTempo.setToggleState(false,dontSendNotification);}
+    const int available=(!s.busy&&!s.media&&!s.ref.videoId.isEmpty()&&youtubeID(url.getText().trim())==s.ref.videoId)?s.ref.audioLinks.size():0;
+    const bool hasOriginal=s.media&&s.media->sourceFile!=File{}&&s.media->sourceFile!=s.media->wav;
+    if(hasOriginal!=originalVisible){originalVisible=hasOriginal;resized();repaint();}
+    if(hasOriginal){originalFile.setButtonText(String::fromUTF8("Показать ")+s.media->sourceFile.getFileExtension().substring(1).toUpperCase());originalFile.setTooltip(s.media->sourceFile.getFullPathName());}
+    if(available!=offeredSources){offeredSources=available;authorFiles.setButtonText(String::fromUTF8("Файлы автора (")+String(available)+")");resized();repaint();}
     const bool changed=s.revision!=seen;
     if(changed){seen=s.revision;const bool automatic=s.fresh&&s.media&&armed&&bridge.ready()&&!p.transportRunning&&s.media->analysis.bpmConfidence>=.8&&!s.media->analysis.variableTempo&&s.bpm>=20;
         if(automatic)bridge.set(s.bpm);else if(s.request==pendingSync && s.media)makeSync();}
@@ -230,7 +276,9 @@ void Editor::timerCallback(){
         if(a.variableTempo)info+=String::fromUTF8(" • переменный темп");
         info+=String::fromUTF8("     Тональность ")+String(roundToInt(a.keyConfidence*100))+"%";
         if(a.alternateKey>=0)info+=String::fromUTF8(" • ещё: ")+note(a.alternateKey);}
-    help.setText(info,dontSendNotification);
+    if(!ready&&!s.busy&&s.ref.videoId.isNotEmpty())
+        info=available?String::fromUTF8("Нажми «Файлы автора», выбери ссылку из описания и подтверди загрузку."):s.ref.discovery;
+    help.setText(info,dontSendNotification);help.setTooltip(info);
     const bool active=p.playing.load();auto title=s.media?s.media->title:s.ref.title;
     if(isShowing() && (changed||active||wasPlaying||s.key!=paintedKey||paintedBridge!=bridge.connected||s.bpm!=paintedBpm||s.offset!=paintedOffset||msg!=paintedStatus||title!=paintedTitle||(s.busy&&!s.reducedMotion))){
         wave->repaint();drag->repaint();if((!active&&!wasPlaying) || changed || s.key!=paintedKey || s.bpm!=paintedBpm || msg!=paintedStatus || paintedBridge!=bridge.connected)repaint();
@@ -242,11 +290,14 @@ void Editor::paint(Graphics& g){
     g.setColour(paper);g.fillRect(z.top);g.setColour(line);g.drawHorizontalLine(z.top.getBottom()-1,0,(float)getWidth());
     registration(g,9,8);registration(g,getWidth()-10,8);
     auto h=z.top.reduced(10,4);
-    auto now=h.withRight(motion.getX()-12);
+    auto now=h.withRight(settings.getX()-7);
+    if(settingsOpen){
+        words(g,now.reduced(7,0).withTrimmedBottom(36),String::fromUTF8("ПАПКА ЗАГРУЗОК"),13,ink);
+    }else{
     auto name=now.reduced(14,5);auto sub=name.removeFromBottom(17);
     words(g,name,loaded?s.media->title:(s.ref.title.isNotEmpty()?s.ref.title:String::fromUTF8("Источник не выбран")),17,ink);
     String meta=loaded?duration(s.media->duration())+"     /     "+String(s.media->rate/1000.,1)+" kHz     /     "+(s.media->pcm.getNumChannels()==1?String("MONO"):String("STEREO")):String::fromUTF8("WAV  /  MP3  /  FLAC  /  AIFF");
-    words(g,sub,meta,11,quiet,false);
+    words(g,sub,meta,11,quiet,false);}
     plate(g,z.source);auto source=z.source.reduced(12,5);lamp(g,{source.getX(),source.getCentreY()-4,8,8},loaded?mint:metal);
     words(g,source.withTrimmedLeft(16).withWidth(80),String::fromUTF8("ИСТОЧНИК"),13,ink);
     module(g,z.scope,String::fromUTF8("ОСЦИЛЛОГРАММА"),"WAVE",mint);
@@ -280,8 +331,13 @@ void Editor::paint(Graphics& g){
 void Editor::resized(){
     const auto z=zones(getLocalBounds(),panel);
     motion.setBounds(z.top.withTrimmedLeft(z.top.getWidth()-153).reduced(7,8));
+    settings.setBounds(motion.getX()-108,z.top.getCentreY()-14,96,28);
+    for(Component* c:std::initializer_list<Component*>{&downloadPath,&chooseDownload,&openDownload})c->setVisible(settingsOpen);
+    if(settingsOpen){auto prefs=z.top.reduced(17,0).withRight(settings.getX()-10).withTop(z.top.getY()+30).withHeight(29);
+        openDownload.setBounds(prefs.removeFromRight(121).reduced(2,0));chooseDownload.setBounds(prefs.removeFromRight(91).reduced(2,0));downloadPath.setBounds(prefs.reduced(1,0));}
     auto src=z.source.reduced(7,6).withTrimmedLeft(99);
-    cancel.setBounds(src.removeFromRight(76).reduced(2,0));file.setBounds(src.removeFromRight(117).reduced(2,0));loadURL.setBounds(src.removeFromRight(122).reduced(2,0));url.setBounds(src.reduced(1,0));
+    authorFiles.setVisible(offeredSources>0);cancel.setVisible(offeredSources==0);
+    if(offeredSources>0)authorFiles.setBounds(src.removeFromRight(140).reduced(2,0));else cancel.setBounds(src.removeFromRight(76).reduced(2,0));file.setBounds(src.removeFromRight(117).reduced(2,0));loadURL.setBounds(src.removeFromRight(122).reduced(2,0));url.setBounds(src.reduced(1,0));
     auto scope=z.scope.withTrimmedTop(24).reduced(4);
     auto trans=scope.removeFromBottom(33);scope.removeFromBottom(3);help.setBounds(scope.removeFromBottom(22));scope.removeFromBottom(2);wave->setBounds(scope);
     play.setBounds(trans.removeFromLeft(100).reduced(1,1));auto click=trans.removeFromLeft(82);metro.setColour(ToggleButton::textColourId,ink);
@@ -294,7 +350,7 @@ void Editor::resized(){
     auto k=z.key.withTrimmedTop(23).reduced(6,4);auto kr=k.removeFromBottom(25);copyK.setBounds(kr.removeFromRight(jmin(134,kr.getWidth())).reduced(1,0));
     dialRect(k,keyDial);{int kw=jlimit(126,154,k.getWidth()/2);auto value=k.removeFromLeft(kw);keys.setBounds(value.withSizeKeepingCentre(kw-3,jmin(35,value.getHeight()-2)));}
     auto send=z.send.reduced(9,10);send.removeFromLeft(134);sync.setBounds(send.removeFromRight(jmin(223,send.getWidth()/3)).reduced(2,0));
-    folder.setBounds(send.removeFromRight(124).reduced(2,0));drag->setBounds(send.reduced(3,0));
+    folder.setBounds(send.removeFromRight(124).reduced(2,0));originalFile.setVisible(originalVisible);if(originalVisible)originalFile.setBounds(send.removeFromRight(123).reduced(2,0));drag->setBounds(send.reduced(3,0));
     auto m=z.midi.reduced(7,5);auto mr=m.removeFromTop(29);cfg.setBounds(mr.removeFromLeft(115).reduced(1,0));undo.setBounds(mr.removeFromRight(124).reduced(1,0));
     autoTempo.setBounds(mr.removeFromRight(103).reduced(2,0));bridgeStatus.setBounds(mr.reduced(4,0));
     for(Component* c:std::initializer_list<Component*>{&outPort,&inPort,&connect})c->setVisible(panel);
