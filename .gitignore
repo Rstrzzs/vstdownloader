@@ -1,0 +1,17 @@
+/build*/
+/out/
+/package/
+CMakeUserPresets.json
+.vs/
+.idea/
+*.user
+__pycache__/
+*.pyc
+*.vst3
+*.dll
+*.pdb
+# Never commit users' audio, rendered caches or DAW sessions.
+*.wav
+*.mp3
+*.flac
+*.flp
